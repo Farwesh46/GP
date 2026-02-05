@@ -22,6 +22,17 @@ export default function Sidebar() {
             return;
         }
 
+        // Fix: Prevent token race condition. Ensure session is ready.
+        if (authStatus === "loading") {
+            setError("Authenticating... please try again in a moment.");
+            return;
+        }
+
+        if (authStatus === "unauthenticated" || !session?.accessToken) {
+            router.push("/login");
+            return;
+        }
+
         // Rule 2: Notify app that search is starting (Reset Logic)
         window.dispatchEvent(new CustomEvent("searchStart"));
 
@@ -29,12 +40,14 @@ export default function Sidebar() {
         setError(null);
 
         try {
-            const api = createApiClient(session?.accessToken);
+            const api = createApiClient(session.accessToken);
 
             const response = await api.post("/papers/search", {
                 search_type: searchType,
                 query: query.trim(),
                 max_papers: maxPapers
+            }, {
+                timeout: 120000 // Increase to 120s for deep AI analysis
             });
 
             // Rule 7: Auth Safety
@@ -48,7 +61,11 @@ export default function Sidebar() {
                     detail: response.data
                 }));
             } else {
-                setError(response.data.message || "Pipeline execution failed");
+                const message = response.data.message || "Pipeline execution failed";
+                setError(message);
+                window.dispatchEvent(new CustomEvent("searchComplete", {
+                    detail: { success: false, message: message }
+                }));
             }
 
         } catch (err: any) {
@@ -59,7 +76,13 @@ export default function Sidebar() {
                 return;
             }
             const { extractErrorMessage } = require("../lib/api");
-            setError(extractErrorMessage(err));
+            const errorMessage = extractErrorMessage(err);
+            setError(errorMessage);
+
+            // CRITICAL: Stop the loading state in the Dashboard on error
+            window.dispatchEvent(new CustomEvent("searchComplete", {
+                detail: { success: false, message: errorMessage }
+            }));
         } finally {
             setLoading(false);
         }

@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import axios from "axios";
+import { createApiClient, extractErrorMessage } from "../lib/api";
 
 export default function Chatbot() {
     const { data: session } = useSession();
@@ -12,7 +12,12 @@ export default function Chatbot() {
 
     // Check if user is premium
     const isPremium = session?.user?.role?.toLowerCase() === "premium";
-    const [messages, setMessages] = useState<{ role: "bot" | "user"; text: string }[]>([
+    const [messages, setMessages] = useState<{
+        role: "bot" | "user";
+        text: string;
+        source?: string;
+        papers?: { pmid: string; title: string; journal: string }[];
+    }[]>([
         { role: "bot", text: "Hello! I am BioNova AI Assistant. How can I help you today?" }
     ]);
     const [input, setInput] = useState("");
@@ -41,23 +46,29 @@ export default function Chatbot() {
         setLoading(true);
 
         try {
-            const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-            const response = await axios.post(`${apiBase}/ai/chatbot`, {
+            if (!session?.accessToken) {
+                setMessages(prev => [...prev, { role: "bot", text: "Session expired or not ready. Please refresh." }]);
+                return;
+            }
+            const api = createApiClient(session.accessToken);
+            const response = await api.post("/ai/chatbot", {
                 message: userMsg
-            }, {
-                headers: {
-                    Authorization: `Bearer ${session?.accessToken}`
-                }
             });
 
             if (response.data.success || response.data.reply) {
-                setMessages(prev => [...prev, { role: "bot", text: response.data.reply }]);
+                setMessages(prev => [...prev, {
+                    role: "bot",
+                    text: response.data.reply,
+                    source: response.data.source,
+                    papers: response.data.papers
+                }]);
             } else {
                 setMessages(prev => [...prev, { role: "bot", text: "Something went wrong." }]);
             }
-        } catch (err) {
+        } catch (err: any) {
             console.error("Chatbot error:", err);
-            setMessages(prev => [...prev, { role: "bot", text: "I'm having trouble connecting to the brain. Please try again later." }]);
+            const errorMessage = extractErrorMessage(err);
+            setMessages(prev => [...prev, { role: "bot", text: errorMessage }]);
         } finally {
             setLoading(false);
         }
@@ -131,7 +142,7 @@ export default function Chatbot() {
                                     };
 
                                     return (
-                                        <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                        <div key={idx} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
                                             <div
                                                 className={`max-w-[85%] rounded-[18px] p-3 text-[14px] leading-[1.6] whitespace-pre-line shadow-sm ${msg.role === 'user'
                                                     ? 'bg-[#2563EB] text-white rounded-tr-none'
@@ -139,6 +150,39 @@ export default function Chatbot() {
                                                     }`}
                                             >
                                                 {msg.role === 'bot' ? cleanAIText(msg.text) : msg.text}
+
+                                                {/* Meta Info for Bot Messages */}
+                                                {msg.role === 'bot' && msg.source && (
+                                                    <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5">
+                                                        <span className="text-[10px] font-bold text-blue-600 uppercase tracking-tighter">Source:</span>
+                                                        <span className="text-[10px] font-medium text-slate-500 uppercase tracking-tighter">{msg.source}</span>
+                                                    </div>
+                                                )}
+
+                                                {/* Referenced Papers */}
+                                                {msg.role === 'bot' && msg.papers && msg.papers.length > 0 && (
+                                                    <div className="mt-2 space-y-1">
+                                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">Referenced Evidence:</p>
+                                                        {msg.papers.map((p, pidx) => (
+                                                            <a
+                                                                key={pidx}
+                                                                href={`https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/`}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="flex flex-col bg-slate-50 p-1.5 rounded-lg border border-slate-100 hover:bg-blue-50 hover:border-blue-200 transition-colors group"
+                                                            >
+                                                                <span className="text-[11px] font-bold text-slate-800 line-clamp-1 group-hover:text-blue-700">{p.title}</span>
+                                                                <div className="flex items-center gap-2 mt-0.5">
+                                                                    <span className="text-[9px] font-medium text-blue-600">PMID: {p.pmid}</span>
+                                                                    <span className="text-[9px] text-slate-400 truncate">{p.journal}</span>
+                                                                    <svg className="h-2.5 w-2.5 text-slate-300 group-hover:text-blue-400 ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                                                    </svg>
+                                                                </div>
+                                                            </a>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     );

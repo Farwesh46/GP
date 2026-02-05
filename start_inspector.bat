@@ -1,0 +1,9 @@
+@echo off
+echo Starting BioNova MCP Inspector...
+cd backend
+echo Installing Inspector (if missing)...
+call npm install -g @modelcontextprotocol/inspector
+echo.
+echo Launching Server...
+npx @modelcontextprotocol/inspector python mcp_server.py
+pause

@@ -5,14 +5,16 @@ const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:800
 export function createApiClient(accessToken?: string) {
   const instance = axios.create({
     baseURL: BACKEND_URL,
-    timeout: 120000,
+    timeout: 120000, // 120s for chatbot (Local AI + Search can be slow)
   });
 
   instance.interceptors.request.use(
     (config) => {
-      if (accessToken) {
+      if (accessToken && accessToken !== "undefined") {
         config.headers = config.headers ?? {};
         config.headers.Authorization = `Bearer ${accessToken}`;
+      } else if (accessToken === "undefined") {
+        console.warn("API Client: Attempted to use 'undefined' string as token. Skipping header.");
       }
       return config;
     },
@@ -25,9 +27,17 @@ export function createApiClient(accessToken?: string) {
     (response) => response,
     (error) => {
       if (error.response?.status === 401) {
-        // Token expired or invalid
-        if (typeof window !== "undefined") {
-          window.location.href = "/login";
+        // Log the 401 for debugging
+        console.error("API Client: 401 Unauthorized detected.");
+
+        // Only redirect to login if we have a window AND it's not a transient session issue
+        // We check if the current URL is already login to avoid loops
+        if (typeof window !== "undefined" && !window.location.pathname.includes("/login")) {
+          // Double check: if we have NO token, it was likely the race condition. 
+          // Redirecting immediately is too aggressive.
+          if (accessToken) {
+            window.location.href = "/login";
+          }
         }
       }
       return Promise.reject(error);

@@ -46,8 +46,8 @@ class EuropePMCTool(BaseTool):
     ) -> dict:
         """Async search of Europe PMC."""
         try:
-            # Build search query
-            query = " OR ".join([f'"{kw}"' for kw in keywords])
+            # Build search query - Use AND for precision
+            query = " AND ".join([f'"{kw}"' for kw in keywords])
             
             # Add date filter
             min_date = (datetime.now() - timedelta(days=days_back)).strftime("%Y-%m-%d")

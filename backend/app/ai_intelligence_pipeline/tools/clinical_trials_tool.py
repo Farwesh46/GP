@@ -66,15 +66,18 @@ class ClinicalTrialsTool(BaseTool):
             if status is None:
                 status = ["RECRUITING", "ACTIVE_NOT_RECRUITING", "COMPLETED"]
             
-            async with httpx.AsyncClient(timeout=30.0, follow_redirects=True, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=30.0, follow_redirects=True, verify=False) as client:
                 # Build query parameters for v2 API
                 # https://clinicaltrials.gov/data/api/v2/studies
-                query_str = " OR ".join(keywords)
+                if isinstance(keywords, list):
+                    query_str = " AND ".join(keywords) # V2 prefers spaces or specific syntax
+                else:
+                    query_str = str(keywords)
+                
                 params = {
                     "query.term": query_str,
                     "pageSize": max_results,
                     "format": "json",
-                    # "fields": "NCTId,BriefTitle,OfficialTitle,BriefSummary,OverallStatus,Phase,StartDate,CompletionDate,LeadSponsorName,Condition,InterventionName,LocationCity,LocationCountry"
                 }
                 
                 # Add status filter

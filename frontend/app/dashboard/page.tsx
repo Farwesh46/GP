@@ -22,6 +22,22 @@ export default function DashboardPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
 
+  // Hydrate from localStorage on mount (survive reload)
+  useEffect(() => {
+    const cached = localStorage.getItem("bionova_last_search");
+    if (cached) {
+      try {
+        const data = JSON.parse(cached);
+        setHighlyRelevant(data.highly_relevant || []);
+        setTopRecommended(data.top_recommended || []);
+        setAllResults(data.all_results || []);
+        setMetaInsight(data.meta_insight || "");
+      } catch (e) {
+        console.error("Failed to hydrate search state", e);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     if (status === "unauthenticated") {
       router.push("/login");
@@ -48,6 +64,13 @@ export default function DashboardPage() {
         setAllResults(data.all_results || []);
         setMetaInsight(data.meta_insight || "");
         setCurrentPage(1);
+
+        // Persist for reloads
+        localStorage.setItem("bionova_last_search", JSON.stringify(data));
+      } else {
+        // Handle failure to stop loading gracefully
+        console.error("Dashboard: Pipeline reported failure", data?.message);
+        setAllResults(prev => prev || []); // Reset to empty instead of null to stop loading view
       }
     };
 

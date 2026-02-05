@@ -1,17 +1,9 @@
 import os
-import google.generativeai as genai
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from dotenv import load_dotenv
-
-# Load environment variables
-load_dotenv()
+from typing import Optional
 
 router = APIRouter()
-
-# Configure Gemini
-api_key = os.getenv("GEMINI_API_KEY")
-genai.configure(api_key=api_key)
 
 class ChatRequest(BaseModel):
     message: str
@@ -19,39 +11,23 @@ class ChatRequest(BaseModel):
 @router.post("/ai/chatbot")
 async def chatbot(req: ChatRequest):
     """
-    BioNova AI Assistant powered by Google Gemini.
+    BioNova AI Assistant Hub.
+    Single-entry point for Grounded and General AI responses.
     """
+    import sys
+    from app.services.mcp_service import MCPService
+    
     try:
-        # User explicitly requested gemini-1.5-flash
-        # Using a fallback to flash-latest if 1.5-flash is not explicitly available in this region/key
-        try:
-            model = genai.GenerativeModel("gemini-1.5-flash")
-            response = model.generate_content(req.message)
-        except Exception as e:
-            if "404" in str(e):
-                # Fallback to the latest flash model available
-                model = genai.GenerativeModel("gemini-flash-latest")
-                response = model.generate_content(req.message)
-            else:
-                raise e
-
-        if not response or not response.text:
-             return {"reply": "I received an empty response. Please try again.", "success": False}
-
-        return {
-            "reply": response.text,
-            "success": True
-        }
-
+        sys.stderr.write(f"[Router] Chatbot request received: '{req.message[:50]}...'\n")
+        result = await MCPService.get_grounded_response(req.message)
+        sys.stderr.write(f"[Router] Response generated. Success={result.get('success')}, Source={result.get('source')}\n")
+        return result
     except Exception as e:
-        print("Gemini Error:", e)
-        # Handle Quota exceeded (429) gracefully
-        if "429" in str(e) or "quota" in str(e).lower():
-            return {
-                "reply": "The AI assistant is currently at capacity. Please try again in a minute.",
-                "success": False
-            }
+        sys.stderr.write(f"[Router] CRITICAL ERROR: {e}\n")
+        import traceback
+        traceback.print_exc()
         return {
-            "reply": "AI assistant is temporarily unavailable.",
-            "success": False
+            "reply": f"Internal server error: {str(e)}",
+            "success": False,
+            "source": "Router Error"
         }

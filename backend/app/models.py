@@ -42,8 +42,8 @@ class User(Base):
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
 
     # Relationships
-    preferences = relationship("AlertPreference", back_populates="user", uselist=False)
-    subscription = relationship("Subscription", back_populates="user", uselist=False)
+    preferences = relationship("AlertPreference", back_populates="user", uselist=False, lazy="selectin")
+    subscription = relationship("Subscription", back_populates="user", uselist=False, lazy="selectin")
 
     def __repr__(self) -> str:
         return f"<User(email={self.email}, role={self.role})>"
@@ -104,7 +104,7 @@ class AlertPreference(Base):
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
 
-    user = relationship("User", back_populates="preferences")
+    user = relationship("User", back_populates="preferences", lazy="selectin")
 
 class Subscription(Base):
     """
@@ -119,7 +119,7 @@ class Subscription(Base):
     expires_at = Column(DateTime, nullable=True)
     cancelled_at = Column(DateTime, nullable=True)
     
-    user = relationship("User", back_populates="subscription")
+    user = relationship("User", back_populates="subscription", lazy="selectin")
 
 class NotificationHistory(Base):
     """
